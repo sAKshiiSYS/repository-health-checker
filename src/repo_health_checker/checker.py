@@ -16,9 +16,12 @@ def check_repository(repo_path):
     results["src/"] = (repo / "src").is_dir()
 
     tests_dir = repo / "tests"
-    results["tests/"] = (
-        tests_dir.is_dir()
-        and any(tests_dir.iterdir())
-    )
+    if tests_dir.is_dir():
+        try:
+            results["tests/"] = any(tests_dir.iterdir())
+        except OSError:
+            results["tests/"] = False
+    else:
+        results["tests/"] = False
 
     return results
