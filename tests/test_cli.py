@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from repo_health_checker.cli import main
 
 
@@ -11,7 +13,7 @@ def test_main_lists_missing_items(monkeypatch, tmp_path, capsys):
 
     monkeypatch.setattr("builtins.input", lambda _: str(tmp_path))
 
-    exit_code = main()
+    exit_code = main([])
 
     output = capsys.readouterr().out
 
@@ -33,7 +35,7 @@ def test_main_shows_success_when_all_checks_pass(
 
     monkeypatch.setattr("builtins.input", lambda _: str(tmp_path))
 
-    exit_code = main()
+    exit_code = main([])
 
     output = capsys.readouterr().out
 
@@ -92,3 +94,29 @@ def test_main_fail_under_threshold(tmp_path):
     # Score is 20%, threshold is 20% -> should return 0
     exit_code_pass = main([str(tmp_path), "--fail-under", "20"])
     assert exit_code_pass == 0
+
+
+def test_main_rejects_empty_path(monkeypatch, capsys):
+    assert main([""]) == 1
+    assert "Error: Repository path cannot be empty." in capsys.readouterr().out
+
+    monkeypatch.setattr("builtins.input", lambda _: "   ")
+    assert main([]) == 1
+    assert "Error: Repository path cannot be empty." in capsys.readouterr().out
+
+
+def test_main_handles_eof_on_prompt(monkeypatch, capsys):
+    def raise_eof(_):
+        raise EOFError
+
+    monkeypatch.setattr("builtins.input", raise_eof)
+    assert main(["--json"]) == 1
+    data = json.loads(capsys.readouterr().out)
+    assert data["error"] == "Repository path cannot be empty."
+
+
+@pytest.mark.parametrize("bad_value", ["-1", "101", "nan", "inf"])
+def test_main_rejects_invalid_fail_under(tmp_path, bad_value):
+    with pytest.raises(SystemExit) as exc_info:
+        main([str(tmp_path), "--fail-under", bad_value])
+    assert exc_info.value.code == 2

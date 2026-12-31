@@ -1,9 +1,20 @@
 import argparse
 import json
+import math
 import sys
 from pathlib import Path
 
 from repo_health_checker.checker import check_repository
+
+
+def percent_type(value):
+    try:
+        parsed = float(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(f"invalid percentage value: '{value}'") from exc
+    if not math.isfinite(parsed) or parsed < 0 or parsed > 100:
+        raise argparse.ArgumentTypeError("percentage must be between 0 and 100")
+    return parsed
 
 
 def parse_args(argv=None):
@@ -23,7 +34,7 @@ def parse_args(argv=None):
     )
     parser.add_argument(
         "--fail-under",
-        type=float,
+        type=percent_type,
         default=None,
         metavar="PERCENT",
         help="Minimum health score percentage (0-100) required to exit successfully.",
@@ -37,7 +48,17 @@ def main(argv=None):
     if args.path is not None:
         repo_path = args.path.strip()
     else:
-        repo_path = input("Enter the repository path: ").strip()
+        try:
+            repo_path = input("Enter the repository path: ").strip()
+        except EOFError:
+            repo_path = ""
+
+    if not repo_path:
+        if args.json:
+            print(json.dumps({"error": "Repository path cannot be empty."}))
+        else:
+            print("Error: Repository path cannot be empty.")
+        return 1
 
     target = Path(repo_path)
     if not target.is_dir():
